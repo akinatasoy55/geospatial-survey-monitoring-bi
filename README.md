@@ -39,3 +39,31 @@ flowchart TB
         FACT --> KPI_R["Right Pane: Locked National Benchmarks via Set Analysis {1}"]
         DIM --> MAP[Center Choropleth Map & Ranked Regional Bar Chart]
     end
+### 1. Metropolitan Sub-Region Granularity
+High-density metropolitan provinces (such as Istanbul) are dynamically segmented at the ETL layer using conditional sub-region mapping (`3401` Merkez, `3402` Avrupa, `3403` Anadolu) to enable balanced workload distribution across regional field offices.
+
+### 2. Middleware-Free KML & `ExtendedData` Parsing
+Rather than pre-processing shapefiles in external desktop GIS software, the Qlik load script ingests standard KML files directly:
+* **Geometry Extraction:** Loads polygon boundaries (`Area`), centroids (`Point`), and borders (`Line`).
+* **Attribute Extraction:** Parses nested XML metadata (`<ExtendedData><Data name="...">`) via Qlik's `XmlSimple` engine and merges them sequentially via `RowNo()`.
+* **Collision-Safe Spatial Key:** Combines province and district codes (`IL_KODU & '_' & ILCE_KODU`) to prevent duplicate district identifier collisions across different provinces.
+
+### 3. Dual-Pane Comparative KPI Design (Set Analysis)
+The dashboard interface is engineered around cognitive benchmarking:
+* **Dynamic Selection Pane (Left):** Automatically recalculates `Total Units`, `Completed`, `Completion Rate`, `Out-of-Scope Rate`, `Non-Response Rate`, and `Partial Rate` for whatever region, province, or district the supervisor selects.
+* **National Benchmark Pane (Right):** Uses Qlik Set Analysis (`{1}`) to lock national totals and completion rates (`Sum({1} TAM_SAYI) / Sum({1} SAYI)`), allowing instant visual comparison between local field performance and the national baseline.
+
+---
+
+## Repository Structure
+
+* `README.md` — Architectural overview, Mermaid diagram, and KPI logic
+* `LICENSE` — MIT Open-Source License
+* `.gitignore` — Excludes `.qvf`, `.qvd`, `.kml`, and raw data files
+* `sql/01_extract_survey_progress.sql` — Parameterized SQL data extraction query
+* `qlik/01_spatial_etl_and_model.qvs` — Qlik Sense ETL, sub-region formatting & KML XML join script
+
+---
+
+## Reference
+* Atasoy, A. A. (2026). *Kamu İstatistik Süreçlerinde İş Zekası Üretim Süreçlerinin Kullanımı: Qlik Sense ile Coğrafi Tabanlı Genel Tarım Sayım Anketi İzleme Sistemi*. 3rd Artvin Ecology, Economy, and Regional Development Congress.
