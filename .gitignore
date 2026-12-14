@@ -1,0 +1,8 @@
+*.qvf
+*.qvd
+*.xlsx
+*.csv
+*.kml
+.env
+.DS_Store
+Thumbs.db
