@@ -39,6 +39,8 @@ flowchart TB
         FACT --> KPI_R["Right Pane: Locked National Benchmarks via Set Analysis {1}"]
         DIM --> MAP[Center Choropleth Map & Ranked Regional Bar Chart]
     end
+```
+
 ---
 
 ## Architectural Highlights
