@@ -1,0 +1,106 @@
+// ============================================================================
+// 01_spatial_etl_and_model.qvs
+// Purpose: Associative Data Model & KML Polygon/ExtendedData Spatial ETL
+// Author: Dr. Ahmet Akın Atasoy
+// ============================================================================
+
+LIB CONNECT TO 'Enterprise_DW_Connection';
+
+// ----------------------------------------------------------------------------
+// 1. Fact Table Extraction & Metropolitan Sub-Region Standardization
+// ----------------------------------------------------------------------------
+[Fact_Field_Monitoring]:
+LOAD 
+    report_id                                   AS RAPOR,
+    // Standardize dense metropolitan sub-regions into operational zones
+    If(sub_region_code = '3401', 'İSTANBUL (Merkez)',
+       If(sub_region_code = '3402', 'İSTANBUL (Avrupa)',
+          If(sub_region_code = '3403', 'İSTANBUL (Anadolu)',
+             region_name)))                     AS BOLGE_ADI_FORMATTED,
+    region_name                                 AS BOLGE_ADI,
+    region_code                                 AS BOLGE_KODU,
+    sub_region_code                             AS C_REGION_CODE,
+    province_code                               AS IL_KODU,
+    province_name                               AS ILADI,
+    district_code                               AS ILCE_KODU,
+    district_name                               AS ILCEADI,
+    total_units                                 AS SAYI,
+    completed_units                             AS TAM_SAYI,
+    partial_units                               AS YARIM_SAYI,
+    non_existent_units                          AS YOK_SAYI,
+    non_response_units                          AS CEVAPSIZ_SAYI,
+    // Composite geographic key to prevent cross-province district code collisions
+    province_code & '_' & district_code         AS GEO_DISTRICT_KEY;
+
+SELECT 
+    survey_wave_id      AS report_id,
+    region_name,
+    region_code,
+    sub_region_code,
+    province_code,
+    province_name,
+    district_code,
+    district_name,
+    neighborhood_code,
+    neighborhood_name,
+    total_units,
+    completed_units,
+    partial_units,
+    non_existent_units,
+    non_response_units
+FROM analytics_dw.fact_field_monitoring
+WHERE survey_wave_id = 14
+  AND sub_region_code IS NOT NULL;
+
+// ----------------------------------------------------------------------------
+// 2. Geospatial Layer: KML Geometry & XML ExtendedData Attribute Parsing
+// ----------------------------------------------------------------------------
+[Dim_District_Geometry]:
+LOAD
+    RowNo()                 AS Rowno,
+    district_map.Name       AS Name,
+    district_map.Point      AS Point,
+    district_map.Area       AS Area,
+    district_map.Line       AS Line
+FROM [lib://AttachedFiles/administrative_districts.kml]
+(kml, Table is [district_map]);
+
+// Extract nested XML ExtendedData tags and join sequentially via RowNo
+LEFT JOIN ([Dim_District_Geometry])
+LOAD
+    RowNo()                 AS Rowno,
+    value                   AS IL_KODU
+FROM [lib://AttachedFiles/administrative_districts.kml]
+(XmlSimple, table is [kml/Document/Placemark/ExtendedData/Data])
+WHERE name = 'ilkayitno';
+
+LEFT JOIN ([Dim_District_Geometry])
+LOAD
+    RowNo()                 AS Rowno,
+    value                   AS ILCE_KODU
+FROM [lib://AttachedFiles/administrative_districts.kml]
+(XmlSimple, table is [kml/Document/Placemark/ExtendedData/Data])
+WHERE name = 'ilcekayitn';
+
+LEFT JOIN ([Dim_District_Geometry])
+LOAD
+    RowNo()                 AS Rowno,
+    value                   AS IL_ADI
+FROM [lib://AttachedFiles/administrative_districts.kml]
+(XmlSimple, table is [kml/Document/Placemark/ExtendedData/Data])
+WHERE name = 'iladi';
+
+LEFT JOIN ([Dim_District_Geometry])
+LOAD
+    RowNo()                 AS Rowno,
+    value                   AS ILCE_ADI
+FROM [lib://AttachedFiles/administrative_districts.kml]
+(XmlSimple, table is [kml/Document/Placemark/ExtendedData/Data])
+WHERE name = 'ilceadi';
+
+// Create matching composite key for associative spatial linking
+LEFT JOIN ([Dim_District_Geometry])
+LOAD DISTINCT
+    Rowno,
+    IL_KODU & '_' & ILCE_KODU AS GEO_DISTRICT_KEY
+RESIDENT [Dim_District_Geometry];
